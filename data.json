@@ -16,15 +16,7 @@
     "color": "#9b8ee0"
   },
 
-  {
-    "id": "cfmyjgloo",
-    "name": "Correcteur",
-    "url": "https://methodelogistiquesncf-boop.github.io/Correcteurs/",
-    "desc": "Vérifiez et corrigez instantanément l'orthographe et la grammaire de vos textes professionnels.",
-    "cat": "Outils perso",
-    "color": "#5b8dd6"
-  },
-  {
+   {
     "id": "cnnp5yjim",
     "name": "Gestion contenants",
     "url": "https://methodelogistiquesncf-boop.github.io/Gestion_des_contenants/",
@@ -53,13 +45,7 @@
     "desc": "Générez instantanément vos codes-barres et QR codes pour vos besoins.",
     "color": "#10b981"
   },
-  {
-    "id": "c2fzlxs7n",
-    "name": "Planning Congés",
-    "url": "https://mikefri.github.io/mes_conges/",
-    "desc": "Gérez et visualisez en un coup d'œil le planning des congés individuels et collectifs.",
-    "color": "#06b6d4"
-  },
+  
   {
     "id": "c2fzlxs7v",
     "name": "Météo",
