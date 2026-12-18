@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin — Décorations automatiques</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg:#f8fafc; --card:#fff; --txt:#0f172a; --txt2:#64748b; --accent:#3b82f6; --border:#e2e8f0; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--txt); padding:16px; line-height:1.5; }
+    header { text-align:center; margin-bottom:20px; }
+    header h1 { font-size:1.5rem; } header p { color:var(--txt2); font-size:.9rem; }
+    .wrap { display:grid; grid-template-columns:480px 1fr; gap:16px; max-width:1700px; margin:0 auto; align-items:start; }
+    .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
+    .panel-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap; }
+    .panel-head h2 { font-size:1.05rem; }
+    select, input[type="date"], input[type="number"], input.dm { font-family:inherit; font-size:.85rem; padding:6px 8px; border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--txt); }
+    input.dm { width:64px; text-align:center; } input.dm.bad { border-color:#ef4444; background:#fef2f2; }
+    input[type="number"] { width:64px; }
+    .chk { display:flex; align-items:center; gap:6px; font-size:.85rem; color:var(--txt2); cursor:pointer; }
+    #rows { max-height:560px; overflow:auto; display:flex; flex-direction:column; gap:8px; padding-right:4px; }
+    .row { border:1px solid var(--border); border-radius:10px; padding:8px 10px; }
+    .row.off { opacity:.5; }
+    .row-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .name { font-weight:600; font-size:.88rem; flex-grow:1; }
+    .dates { font-size:.78rem; color:var(--txt2); }
+    .badge { font-size:.68rem; background:#fef3c7; color:#b45309; border-radius:6px; padding:1px 6px; }
+    .row-edit { display:flex; align-items:center; gap:6px; margin-top:6px; font-size:.78rem; color:var(--txt2); flex-wrap:wrap; }
+    .prio { margin-left:auto; font-size:.7rem; color:#94a3b8; }
+    .btn { font-family:inherit; font-size:.85rem; font-weight:600; padding:9px 14px; border-radius:8px; border:1px solid var(--border); background:var(--card); color:var(--txt); cursor:pointer; transition:all .2s; }
+    .btn:hover { border-color:var(--accent); color:var(--accent); }
+    .btn.small { padding:4px 10px; font-size:.75rem; }
+    .btn.primary { background:var(--txt); color:#fff; border-color:var(--txt); }
+    .btn.primary:hover { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    .actions { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+    .hint { font-size:.75rem; color:var(--txt2); margin-top:10px; }
+    .sim { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; font-size:.85rem; }
+    #simResult { font-weight:600; }
+    iframe { width:100%; height:640px; border:1px solid var(--border); border-radius:10px; background:#fff; }
+    .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(100px); background:var(--txt); color:#fff; padding:12px 24px; border-radius:10px; font-size:.9rem; opacity:0; transition:all .3s; z-index:1000; pointer-events:none; }
+    .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+    @media (max-width:1100px) { .wrap { grid-template-columns:1fr; } iframe { height:520px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🎛️ Admin — Décorations automatiques</h1>
+    <p>Prévisualisez toute l’année, ajustez les dates, puis publiez pour tout le monde.</p>
+  </header>
+
+  <div class="wrap">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>📅 Calendrier <select id="year"></select></h2>
+        <label class="chk"><input type="checkbox" id="seasons" checked> Ambiance saisons entre les fêtes</label>
+      </div>
+      <div id="rows"></div>
+      <div class="actions">
+        <button id="saveBtn" class="btn primary">💾 Publier sur GitHub</button>
+        <button id="exportBtn" class="btn">⤓ Exporter JSON</button>
+        <button id="resetBtn" class="btn">↺ Dates par défaut</button>
+      </div>
+      <p class="hint">Vos modifications s’appliquent d’abord à l’aperçu ➜ « Publier » écrit <b>deco-config.json</b> à la racine du dépôt et les rend visibles pour tous (après rebuild de Pages, ~1 min). Page visible par tous, mais seul un token GitHub valide peut publier.</p>
+    </section>
+
+    <section class="panel">
+      <div class="sim">
+        <label>🕰️ Simuler un jour : <input type="date" id="simDate"></label>
+        <span id="simResult"></span>
+        <button id="simView" class="btn small">Voir ce décor</button>
+        <button id="autoBtn" class="btn small">🗓️ Auto (aujourd’hui)</button>
+      </div>
+      <iframe id="frame" src="index.html?deco=embed" title="Aperçu du portail"></iframe>
+      <p class="hint">L’aperçu est le vrai portail. « Voir » sur une ligne force son décor quel que soit le jour ; « Auto » revient à la date réelle.</p>
+    </section>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const GH_OWNER = 'methodelogistiquesncf-boop', GH_REPO = 'Outils_Methodes_Logitiques',
+          GH_PATH = 'deco-config.json', GH_BRANCH = 'main';
+    const $ = id => document.getElementById(id);
+    const frame = $('frame');
+    let api = null, rows = [];
+    let draft = { saisons: true, off: [], dates: {} };
+
+    const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2600); };
+    const fmt  = d => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    const fmtY = d => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+    const dm   = d => String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
+    const valid = s => { const m = /^(\d{1,2})\/(\d{1,2})$/.exec(s); if (!m) return false; const j = +m[1], mo = +m[2]; return j >= 1 && j <= 31 && mo >= 1 && mo <= 12; };
+    const dateLabel = r => `${fmt(r.debut)} → ${r.fin.getFullYear() !== r.debut.getFullYear() ? fmtY(r.fin) : fmt(r.fin)}`;
+
+    // Sélecteur d'année + date du jour (locale)
+    const Y = new Date().getFullYear();
+    for (let y = Y - 1; y <= Y + 2; y++) { const o = document.createElement('option'); o.value = y; o.textContent = y; $('year').appendChild(o); }
+    $('year').value = Y;
+    $('simDate').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+    // Config publiée existante → brouillon initial
+    const initPromise = (async () => {
+      try {
+        const r = await fetch('deco-config.json', { cache: 'no-store' });
+        if (r.ok) { const c = await r.json(); draft = { saisons: c.saisons !== false, off: c.off || [], dates: c.dates || {} }; }
+      } catch (e) {}
+      $('seasons').checked = draft.saisons;
+    })();
+
+    frame.addEventListener('load', async () => {
+      await initPromise;
+      try { api = frame.contentWindow.FetesDeco; } catch (e) { api = null; }
+      if (!api || !api.setOverrides) { toast('⚠️ Aperçu inaccessible : ouvrez cette page via le site publié, avec fetes.js v2.'); return; }
+      api.setOverrides(draft);
+      buildRows();
+      simulate();
+    });
+
+    function buildRows() {
+      const y = +$('year').value;
+      rows = api.details(y);
+      const box = $('rows'); box.innerHTML = '';
+      for (const r of rows) {
+        if (r.saison) continue; // géré par la case globale
+        const ov = draft.dates[r.id] || {};
+        const editor = r.mobile
+          ? `<label>décalage <input type="number" class="shift" data-id="${r.id}" value="${ov.decalage || 0}" step="1"> jour(s)</label><span>date calculée auto (fête mobile)</span>`
+          : `<input class="dm" data-id="${r.id}" data-k="debut" value="${ov.debut || dm(r.debut)}" maxlength="5" title="Début JJ/MM">
+             → <input class="dm" data-id="${r.id}" data-k="fin" value="${ov.fin || dm(r.fin)}" maxlength="5" title="Fin JJ/MM">`;
+        const el = document.createElement('div');
+        el.className = 'row' + (r.off ? ' off' : '');
+        el.innerHTML = `
+          <div class="row-top">
+            <label class="chk"><input type="checkbox" class="on" data-id="${r.id}" ${r.off ? '' : 'checked'}></label>
+            <span class="name">${r.emoji} ${r.nom}</span>
+            <span class="dates" id="d-${r.id}">${dateLabel(r)}</span>
+            ${r.modifie ? '<span class="badge">modifié</span>' : ''}
+            <button class="btn small view" data-id="${r.id}">Voir</button>
+          </div>
+          <div class="row-edit">${editor}<span class="prio">prio ${r.prio}</span></div>`;
+        box.appendChild(el);
+      }
+    }
+
+    function applyDraft() { api.setOverrides(draft); refreshDates(); simulate(); }
+    function refreshDates() {
+      for (const r of api.details(+$('year').value)) {
+        const el = document.getElementById('d-' + r.id);
+        if (el) el.textContent = dateLabel(r);
+      }
+    }
+
+    $('rows').addEventListener('click', e => {
+      const b = e.target.closest('.view'); if (!b || !api) return;
+      api.preview(b.dataset.id);
+      const r = rows.find(x => x.id === b.dataset.id);
+      toast(`${r.emoji} Aperçu : ${r.nom}`);
+    });
+    $('rows').addEventListener('change', e => {
+      const t = e.target;
+      if (t.classList.contains('on')) {
+        const id = t.dataset.id;
+        draft.off = draft.off.filter(x => x !== id);
+        if (!t.checked) draft.off.push(id);
+        t.closest('.row').classList.toggle('off', !t.checked);
+      } else if (t.classList.contains('shift')) {
+        const v = parseInt(t.value, 10) || 0;
+        if (v) draft.dates[t.dataset.id] = { decalage: v }; else delete draft.dates[t.dataset.id];
+      } else if (t.classList.contains('dm')) {
+        const rowEl = t.closest('.row'), id = t.dataset.id;
+        const a = rowEl.querySelector('[data-k="debut"]').value.trim();
+        const b = rowEl.querySelector('[data-k="fin"]').value.trim();
+        if (!valid(a) || !valid(b)) { t.classList.add('bad'); toast('⚠️ Format attendu : JJ/MM (ex. 24/10)'); return; }
+        rowEl.querySelectorAll('.dm').forEach(i => i.classList.remove('bad'));
+        draft.dates[id] = { debut: a, fin: b };
+      } else return;
+      applyDraft();
+    });
+
+    $('seasons').addEventListener('change', e => { draft.saisons = e.target.checked; applyDraft(); });
+    $('year').addEventListener('change', () => { if (api) buildRows(); });
+
+    function simulate() {
+      const v = $('simDate').value; if (!v || !api) return;
+      const t = api.resolve(new Date(v + 'T12:00:00'));
+      $('simResult').textContent = t ? `${t.emoji} ${t.nom}` : '✨ Aucun décor ce jour-là';
+      $('simView').disabled = !t;
+      $('simView').dataset.id = t ? t.id : '';
+    }
+    $('simDate').addEventListener('change', simulate);
+    $('simView').addEventListener('click', () => { const id = $('simView').dataset.id; if (id) api.preview(id); });
+    $('autoBtn').addEventListener('click', () => { api.auto(); toast('🗓️ Retour à la date réelle'); });
+
+    $('resetBtn').addEventListener('click', () => {
+      if (!confirm('Revenir aux dates par défaut ? (aperçu uniquement tant que vous ne publiez pas)')) return;
+      draft = { saisons: true, off: [], dates: {} };
+      $('seasons').checked = true;
+      applyDraft(); buildRows();
+      toast('↺ Dates par défaut restaurées dans l’aperçu');
+    });
+
+    $('exportBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'deco-config.json'; a.click();
+      URL.revokeObjectURL(a.href);
+      toast('⤓ Fichier téléchargé — vous pouvez aussi le déposer à la racine du dépôt.');
+    });
+
+    $('saveBtn').addEventListener('click', async () => {
+      const btn = $('saveBtn'), old = btn.textContent;
+      btn.disabled = true; btn.textContent = 'Publication…';
+      try {
+        const url = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${GH_PATH}`;
+        let sha = null;
+        const g = await fetch(`${url}?ref=${GH_BRANCH}`);
+        if (g.ok) sha = (await g.json()).sha;
+        let token = sessionStorage.getItem('gh_token');
+        if (!token) {
+          token = prompt('Personal Access Token GitHub (scope repo) — le même que pour le portail :');
+          if (!token) throw new Error('Annulé');
+          sessionStorage.setItem('gh_token', token);
+        }
+        const content = btoa(unescape(encodeURIComponent(JSON.stringify(draft, null, 2))));
+        const body = { message: 'chore: config décorations (admin)', content, branch: GH_BRANCH };
+        if (sha) body.sha = sha;
+        const res = await fetch(url, {
+          method: 'PUT',
+          headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github.v3+json', 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        if (!res.ok) { const er = await res.json(); throw new Error(er.message || res.status); }
+        toast('✅ Publié ! Visible par tous après le rebuild de Pages (~1 min).');
+      } catch (err) { toast('❌ ' + err.message); }
+      finally { btn.disabled = false; btn.textContent = old; }
+    });
+  </script>
+</body>
+</html>
