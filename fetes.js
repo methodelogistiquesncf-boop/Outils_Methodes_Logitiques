@@ -1,18 +1,58 @@
-/* 🎉 fetes.js v3 — Décorations automatiques du portail Outils & Méthodes Logistiques.
-   - Saisons supprimées : hors événement, aucun décor (portail neutre, bouton masqué).
-   - Noël du 1er au 31 décembre inclus ; Nouvel An le 1er janvier.
-   - deco-config.json est OPTIONNEL : créé par la page admin au premier « Publier ».
+/* 🎉 fetes.js v4 — Décorations automatiques du portail Outils & Méthodes Logistiques.
+   ▸ TOUTES LES DATES SONT DANS LE BLOC « DATES » CI-DESSOUS. C'est le seul endroit à modifier.
+   ▸ Hors événement : portail neutre (aucun décor, bouton masqué). Saisons supprimées.
+   ▸ deco-config.json est OPTIONNEL (créé par la page admin) et prime sur ce fichier.
    Installation : <script src="fetes.js"></script> avant </body> dans index.html.
 */
 (() => {
   'use strict';
+
+  /* ══════════════════════════════════════════════════════════════════════════════
+     📅  D A T E S   D E S   D É C O R A T I O N S   —   M O D I F I E Z   I C I
+     ──────────────────────────────────────────────────────────────────────────────
+     Dates fixes   : debut: 'JJ/MM', fin: 'JJ/MM'   (jour/mois, ex. '24/10')
+                     • un seul jour → fin identique au debut (ou fin omise)
+                     • période à cheval sur 2 ans → ex. debut '01/12', fin '06/01'
+                     • la fin est incluse jusqu'à 23 h 59
+     Fêtes mobiles : mobile: 'paques' | 'meres' | 'peres' | 'blackfriday'
+                     debut/fin = nombre de jours AVANT (-) ou APRÈS (+) la fête
+                     ex. paques debut -3 / fin 1 = du samedi avant au lundi de Pâques
+                     (ces fêtes sont calculées automatiquement chaque année)
+     prio          : en cas de chevauchement, le plus grand nombre gagne
+     off: true     : événement désactivé (aucun décor)
+     Nouvel événement : ajoutez une ligne, elle reçoit un décor par défaut ;
+                     personnalisez-la avec nom, emoji, message, accent (couleur).
+     ══════════════════════════════════════════════════════════════════════════════ */
+  const DATES = {
+    nouvelan:   { debut: '01/01', fin: '05/01', prio: 95 },
+    noel:       { debut: '01/12', fin: '31/12', prio: 90 },
+    epiphanie:  { debut: '06/01', fin: '06/01', prio: 92 },
+    chandeleur: { debut: '02/02', fin: '02/02', prio: 60 },
+    valentin:   { debut: '12/02', fin: '14/02', prio: 70 },
+    carnaval:   { mobile: 'paques', debut: -50, fin: -47, prio: 70 },
+    patrick:    { debut: '16/03', fin: '17/03', prio: 60 },
+    poisson:    { debut: '01/04', fin: '01/04', prio: 65 },
+    paques:     { mobile: 'paques', debut: -3, fin: 1, prio: 75 },
+    muguet:     { debut: '30/04', fin: '01/05', prio: 65 },
+    mai8:       { debut: '08/05', fin: '08/05', prio: 55 },
+    meres:      { mobile: 'meres', debut: -1, fin: 0, prio: 70 },
+    peres:      { mobile: 'peres', debut: -1, fin: 0, prio: 72 },
+    musique:    { debut: '21/06', fin: '21/06', prio: 70 },
+    juillet:    { debut: '13/07', fin: '14/07', prio: 85 },
+    rentree:    { debut: '01/09', fin: '03/09', prio: 50 },
+    halloween:  { debut: '24/10', fin: '31/10', prio: 80 },
+    armistice:  { debut: '11/11', fin: '11/11', prio: 55 },
+    peak:       { mobile: 'blackfriday', debut: 0, fin: 3, prio: 60 },
+    // anniversaire: { debut: '12/03', fin: '12/03', prio: 88, nom: 'Anniversaire du service', emoji: '🎂', message: '🎂 Joyeux anniversaire au service Méthodes !', accent: '#f59e0b' },
+  };
+  /* ══════════════════ Fin du bloc à modifier — le reste est la mécanique ══════════════════ */
 
   const CONFIG = {
     maxParticules: 60, refreshMinutes: 30,
     storageKey: 'deco_mode', configFile: 'deco-config.json'
   };
 
-  // ---------------- Dates mobiles ----------------
+  // ---------------- Calcul des fêtes mobiles ----------------
   const addDays = (dt, n) => { const t = new Date(dt); t.setDate(t.getDate() + n); return t; };
   function easter(y) {
     const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4,
@@ -28,141 +68,165 @@
     const last = new Date(y, m + 1, 0);
     return new Date(y, m, last.getDate() - ((last.getDay() - dow + 7) % 7));
   }
-  function mothersDay(y) {
+  function mothersDay(y) { // dernier dimanche de mai, sauf Pentecôte → 1er dimanche de juin
     const d = lastDow(y, 4, 0);
     return d.getTime() === addDays(easter(y), 49).getTime() ? nthDow(y, 5, 0, 1) : d;
   }
-  const F = (m1, d1, m2 = m1, d2 = d1) => y => [new Date(y, m1 - 1, d1), new Date(y, m2 - 1, d2)];
-  const E = (a, b) => y => [addDays(easter(y), a), addDays(easter(y), b)];
+  const ANCHORS = {
+    paques: y => easter(y),
+    meres: y => mothersDay(y),
+    peres: y => nthDow(y, 5, 0, 3),
+    blackfriday: y => addDays(nthDow(y, 10, 4, 4), 1)
+  };
 
-  // ---------------- Calendrier (uniquement fêtes & événements) ----------------
-  const THEMES = [
-    { id: 'nouvelan', nom: 'Nouvel An', emoji: '🎆', prio: 95, periode: F(1, 1),
+  // ---------------- Décor de chaque événement (couleurs, particules, messages) ----------------
+  const VISUELS = {
+    nouvelan: { nom: 'Nouvel An', emoji: '🎆',
       message: n => `🎆 Bonne année ${n.getFullYear()} !`,
       accent: '#6366f1', degrade: ['#6366f1', '#f59e0b'], fond: '#eef2ff',
       ruban: 'repeating-linear-gradient(45deg,#fbbf24 0 7px,#ffffff 7px 14px)',
       guirlande: ['#fbbf24', '#f472b6', '#60a5fa', '#34d399'], fil: '#334155',
       fx: { kind: 'fireworks', colors: ['#fbbf24', '#f472b6', '#60a5fa', '#34d399', '#f87171'] } },
-    { id: 'noel', nom: 'Noël', emoji: '🎄', prio: 90, periode: F(12, 1, 12, 31),
-      message: '✨ Joyeuses fêtes de fin d’année ✨',
+    noel: { nom: 'Noël', emoji: '🎄', message: '✨ Joyeuses fêtes de fin d’année ✨',
       accent: '#b91c1c', degrade: ['#b91c1c', '#15803d'], fond: '#e9f2fc',
       ruban: 'repeating-linear-gradient(45deg,#dc2626 0 7px,#ffffff 7px 14px)',
       guirlande: ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6'], fil: '#166534',
       fx: { kind: 'dots', colors: ['#93c5fd', '#a5b4fc', '#bae6fd'], count: 80, speed: 1 } },
-    { id: 'epiphanie', nom: 'Épiphanie', emoji: '👑', prio: 92, periode: F(1, 6),
-      message: '👑 Jour des Rois — qui aura la fève ?',
+    epiphanie: { nom: 'Épiphanie', emoji: '👑', message: '👑 Jour des Rois — qui aura la fève ?',
       accent: '#ca8a04', degrade: ['#ca8a04', '#b45309'], fond: '#fef9c3',
       ruban: 'repeating-linear-gradient(45deg,#facc15 0 7px,#ffffff 7px 14px)',
       fx: { kind: 'emoji', chars: ['👑', '🥞', '✨'], count: 22, speed: .8 } },
-    { id: 'chandeleur', nom: 'Chandeleur', emoji: '🥞', prio: 60, periode: F(2, 2),
-      message: '🥞 Chandeleur — ce soir, crêpes !',
+    chandeleur: { nom: 'Chandeleur', emoji: '🥞', message: '🥞 Chandeleur — ce soir, crêpes !',
       accent: '#ea580c', fond: '#fff7ed',
       fx: { kind: 'emoji', chars: ['🥞', '✨'], count: 18, speed: .8 } },
-    { id: 'valentin', nom: 'Saint-Valentin', emoji: '💖', prio: 70, periode: F(2, 12, 2, 14),
-      message: '💖 Joyeuse Saint-Valentin !',
+    valentin: { nom: 'Saint-Valentin', emoji: '💖', message: '💖 Joyeuse Saint-Valentin !',
       accent: '#db2777', fond: '#fce7f3',
       ruban: 'repeating-linear-gradient(45deg,#ec4899 0 7px,#ffffff 7px 14px)',
       fx: { kind: 'emoji', chars: ['❤️', '💖', '💘', '🌹'], count: 26, speed: .8 } },
-    { id: 'carnaval', nom: 'Carnaval / Mardi Gras', emoji: '🎭', prio: 70, periode: E(-50, -47),
-      message: '🎭 C’est carnaval — sortez les masques !',
+    carnaval: { nom: 'Carnaval / Mardi Gras', emoji: '🎭', message: '🎭 C’est carnaval — sortez les masques !',
       accent: '#9333ea', degrade: ['#9333ea', '#16a34a'], fond: '#faf5ff',
       ruban: 'repeating-linear-gradient(45deg,#9333ea 0 6px,#facc15 6px 12px,#16a34a 12px 18px)',
       guirlande: ['#9333ea', '#16a34a', '#facc15'], fil: '#4c1d95',
       fx: { kind: 'confetti', colors: ['#9333ea', '#16a34a', '#facc15', '#ef4444', '#3b82f6'], count: 50, speed: 1 } },
-    { id: 'patrick', nom: 'Saint-Patrick', emoji: '🍀', prio: 60, periode: F(3, 16, 3, 17),
-      message: '🍀 Happy Saint Patrick !',
+    patrick: { nom: 'Saint-Patrick', emoji: '🍀', message: '🍀 Happy Saint Patrick !',
       accent: '#16a34a', fond: '#ecfdf5',
       fx: { kind: 'emoji', chars: ['🍀', '☘️'], count: 20, speed: .8 } },
-    { id: 'poisson', nom: 'Poisson d’avril', emoji: '🐟', prio: 65, periode: F(4, 1),
-      message: '🐟 1er avril — méfiez-vous des poissons dans le dos !',
+    poisson: { nom: 'Poisson d’avril', emoji: '🐟', message: '🐟 1er avril — méfiez-vous des poissons dans le dos !',
       accent: '#0284c7', fond: '#e0f2fe',
       fx: { kind: 'emoji', chars: ['🐟', '🐠', '🐡'], count: 18, speed: .9 } },
-    { id: 'paques', nom: 'Pâques', emoji: '🐰', prio: 75, periode: E(-3, 1),
-      message: '🐰 Joyeuses Pâques — chasse aux œufs !',
+    paques: { nom: 'Pâques', emoji: '🐰', message: '🐰 Joyeuses Pâques — chasse aux œufs !',
       accent: '#a855f7', fond: '#faf5ff',
       fx: { kind: 'emoji', chars: ['🐰', '🥚', '🍫', '🐣'], count: 24, speed: .7 } },
-    { id: 'muguet', nom: '1er mai — Muguet', emoji: '🌿', prio: 65, periode: F(4, 30, 5, 1),
-      message: '🌿 Bon 1er mai — un brin de muguet à toute l’équipe !',
+    muguet: { nom: '1er mai — Muguet', emoji: '🌿', message: '🌿 Bon 1er mai — un brin de muguet à toute l’équipe !',
       accent: '#059669', fond: '#ecfdf5',
       fx: { kind: 'emoji', chars: ['🌿', '🌼'], count: 18, speed: .6 } },
-    { id: 'mai8', nom: 'Victoire 1945', emoji: '🇫🇷', prio: 55, periode: F(5, 8),
-      message: '🇫🇷 8 mai — Victoire 1945',
+    mai8: { nom: 'Victoire 1945', emoji: '🇫🇷', message: '🇫🇷 8 mai — Victoire 1945',
       accent: '#1d4ed8', fond: '#eff6ff',
       ruban: 'repeating-linear-gradient(90deg,#2563eb 0 10px,#ffffff 10px 20px,#ef4444 20px 30px)',
       fx: null },
-    { id: 'meres', nom: 'Fête des mères', emoji: '💐', prio: 70,
-      periode: y => [addDays(mothersDay(y), -1), mothersDay(y)],
-      message: '💐 Bonne fête à toutes les mamans !',
+    meres: { nom: 'Fête des mères', emoji: '💐', message: '💐 Bonne fête à toutes les mamans !',
       accent: '#ec4899', fond: '#fdf2f8',
       fx: { kind: 'emoji', chars: ['💐', '🌷', '💝', '🌸'], count: 22, speed: .7 } },
-    { id: 'peres', nom: 'Fête des pères', emoji: '👔', prio: 72,
-      periode: y => [addDays(nthDow(y, 5, 0, 3), -1), nthDow(y, 5, 0, 3)],
-      message: '👔 Bonne fête à tous les papas !',
+    peres: { nom: 'Fête des pères', emoji: '👔', message: '👔 Bonne fête à tous les papas !',
       accent: '#2563eb', fond: '#eff6ff',
       fx: { kind: 'emoji', chars: ['👔', '🛠️', '🏅'], count: 20, speed: .7 } },
-    { id: 'musique', nom: 'Fête de la musique', emoji: '🎵', prio: 70, periode: F(6, 21),
-      message: '🎵 Fête de la musique — montez le son !',
+    musique: { nom: 'Fête de la musique', emoji: '🎵', message: '🎵 Fête de la musique — montez le son !',
       accent: '#7c3aed', degrade: ['#ef4444', '#3b82f6'], fond: '#f5f3ff',
       ruban: 'linear-gradient(90deg,#ef4444,#f59e0b,#22c55e,#3b82f6,#a855f7)',
       guirlande: ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7'], fil: '#4c1d95',
       fx: { kind: 'emoji', chars: ['🎵', '🎶', '🎸', '🎺'], count: 26, speed: 1 } },
-    { id: 'juillet', nom: 'Fête nationale', emoji: '🎆', prio: 85, periode: F(7, 13, 7, 14),
-      message: '🎆 Bonne fête nationale !',
+    juillet: { nom: 'Fête nationale', emoji: '🎆', message: '🎆 Bonne fête nationale !',
       accent: '#1e40af', degrade: ['#2563eb', '#ef4444'], fond: '#eef2ff',
       ruban: 'repeating-linear-gradient(90deg,#2563eb 0 10px,#ffffff 10px 20px,#ef4444 20px 30px)',
       guirlande: ['#3b82f6', '#ffffff', '#ef4444'], fil: '#1e3a8a',
       fx: { kind: 'fireworks', colors: ['#60a5fa', '#f8fafc', '#f87171'] } },
-    { id: 'rentree', nom: 'Rentrée', emoji: '🎒', prio: 50, periode: F(9, 1, 9, 3),
-      message: '🎒 Bonne rentrée à tous !',
+    rentree: { nom: 'Rentrée', emoji: '🎒', message: '🎒 Bonne rentrée à tous !',
       accent: '#ca8a04', fond: '#fefce8',
       fx: { kind: 'emoji', chars: ['🎒', '📚', '✏️'], count: 14, speed: .6 } },
-    { id: 'halloween', nom: 'Halloween', emoji: '🎃', prio: 80, periode: F(10, 24, 10, 31),
-      message: '🎃 Boo ! Joyeux Halloween 🦇',
+    halloween: { nom: 'Halloween', emoji: '🎃', message: '🎃 Boo ! Joyeux Halloween 🦇',
       accent: '#ea580c', degrade: ['#ea580c', '#7c3aed'], fond: '#f3e8ff',
       ruban: 'repeating-linear-gradient(45deg,#f97316 0 7px,#312e81 7px 14px)',
       guirlande: ['#f97316', '#a855f7', '#84cc16'], fil: '#312e81',
       fx: { kind: 'emoji', chars: ['🎃', '👻', '🦇', '🕸️'], count: 26, speed: .9 } },
-    { id: 'armistice', nom: 'Armistice 1918', emoji: '🕊️', prio: 55, periode: F(11, 11),
-      message: '🕊️ 11 novembre — Armistice 1918',
+    armistice: { nom: 'Armistice 1918', emoji: '🕊️', message: '🕊️ 11 novembre — Armistice 1918',
       accent: '#475569', fond: '#f1f5f9', fx: null },
-    { id: 'peak', nom: 'Peak season (Black Friday → Cyber Monday)', emoji: '📦', prio: 60,
-      periode: y => [addDays(nthDow(y, 10, 4, 4), 1), addDays(nthDow(y, 10, 4, 4), 4)],
+    peak: { nom: 'Peak season (Black Friday → Cyber Monday)', emoji: '📦',
       message: '📦 Peak season : Black Friday & Cyber Monday — bon courage à tous !',
       accent: '#d97706', fond: '#fffbeb',
       ruban: 'repeating-linear-gradient(45deg,#f59e0b 0 7px,#ffffff 7px 14px)',
-      fx: { kind: 'confetti', colors: ['#f59e0b', '#d97706', '#60a5fa', '#34d399'], count: 40, speed: 1 } },
-    // ➕ Événement maison : copier un bloc { id, nom, emoji, prio, periode: F(mois, jour, ...), ... }
-  ];
+      fx: { kind: 'confetti', colors: ['#f59e0b', '#d97706', '#60a5fa', '#34d399'], count: 40, speed: 1 } }
+  };
+  const visuelDefaut = d => {
+    const a = d.accent || '#3b82f6';
+    return { nom: d.nom || 'Événement', emoji: d.emoji || '🎉', message: d.message || null,
+      accent: a, fond: a + '14',
+      ruban: `repeating-linear-gradient(45deg,${a} 0 7px,#ffffff 7px 14px)`,
+      fx: { kind: 'confetti', colors: [a, '#3b82f6', '#22c55e', '#ef4444'], count: 40, speed: 1 } };
+  };
 
-  // ---------------- Overrides (deco-config.json / page admin) — optionnel ----------------
-  let OVERRIDES = {};
-  const MOBILES = ['carnaval', 'paques', 'meres', 'peres', 'peak'];
+  // ---------------- Construction du calendrier depuis DATES ----------------
+  const dm = d => String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
   function parseDM(s) {
     const m = /^(\d{1,2})\/(\d{1,2})$/.exec(String(s || '').trim());
     if (!m) return null;
     const j = +m[1], mo = +m[2];
     return (j >= 1 && j <= 31 && mo >= 1 && mo <= 12) ? { j, mo } : null;
   }
+  const jamais = () => [new Date(0), new Date(0)];
+  const periodeFixe = (a, b) => y => {
+    const s = new Date(y, a.mo - 1, a.j);
+    let e = new Date(y, b.mo - 1, b.j);
+    if (e < s) e = new Date(y + 1, b.mo - 1, b.j); // à cheval sur deux ans
+    return [s, e];
+  };
+  const periodeMobile = (ancre, offs) => y => {
+    const base = ANCHORS[ancre](y);
+    return [addDays(base, offs[0]), addDays(base, offs[1])];
+  };
+
+  const THEMES = Object.keys(DATES).map(id => {
+    const d = DATES[id] || {};
+    let periode = jamais, ancre = null, offs = null;
+    if (d.mobile) {
+      if (ANCHORS[d.mobile]) {
+        ancre = d.mobile;
+        const a = Number(d.debut) || 0, b = d.fin === undefined ? a : Number(d.fin);
+        offs = [a, b];
+        periode = periodeMobile(ancre, offs);
+      } else console.warn(`[fetes] ancre inconnue « ${d.mobile} » pour ${id}`);
+    } else {
+      const a = parseDM(d.debut), b = parseDM(d.fin || d.debut);
+      if (a && b) periode = periodeFixe(a, b);
+      else console.warn(`[fetes] date invalide pour ${id} — attendu 'JJ/MM'`);
+    }
+    const t = Object.assign(visuelDefaut(d), VISUELS[id] || {}, {
+      id, prio: Number(d.prio) || 50, periode,
+      _periode: periode, _ancre: ancre, _ancreBase: ancre,
+      _offsets: offs, _offBase: offs ? offs.slice() : null,
+      _offDefaut: !!d.off, off: !!d.off
+    });
+    return t;
+  });
+
+  // ---------------- Overrides optionnels (deco-config.json / page admin) ----------------
+  let OVERRIDES = {};
   function applyOverrides(cfg) {
     OVERRIDES = cfg && typeof cfg === 'object' ? cfg : {};
-    const dates = OVERRIDES.dates || {}, off = OVERRIDES.off || [];
+    const dates = OVERRIDES.dates || {}, off = OVERRIDES.off || [], on = OVERRIDES.on || [];
     for (const t of THEMES) {
-      if (!t._periode) t._periode = t.periode;
       t.periode = t._periode;
-      t.off = off.includes(t.id);
+      t._ancre = t._ancreBase;
+      t._offsets = t._offBase ? t._offBase.slice() : null;
+      t.off = off.includes(t.id) ? true : (on.includes(t.id) ? false : t._offDefaut);
       const d = dates[t.id];
       if (!d) continue;
-      const a = parseDM(d.debut), b = parseDM(d.fin);
+      const a = parseDM(d.debut), b = parseDM(d.fin || d.debut);
       if (a && b) {
-        t.periode = y => {
-          const s = new Date(y, a.mo - 1, a.j);
-          let e = new Date(y, b.mo - 1, b.j);
-          if (e < s) e = new Date(y + 1, b.mo - 1, b.j); // à cheval sur deux ans
-          return [s, e];
-        };
-      } else if (d.decalage) {
-        const orig = t._periode, k = +d.decalage;
-        t.periode = y => { const [s, e] = orig(y); return [addDays(s, k), addDays(e, k)]; };
+        t.periode = periodeFixe(a, b); t._ancre = null; t._offsets = null;
+      } else if (d.decalage && t._offBase && t._ancreBase) {
+        const k = Number(d.decalage) || 0, offs = [t._offBase[0] + k, t._offBase[1] + k];
+        t._offsets = offs;
+        t.periode = periodeMobile(t._ancreBase, offs);
       }
     }
   }
@@ -184,21 +248,44 @@
     return best ? best.t : null;
   }
 
+  // ---------------- Bloc DATES régénéré (prêt à coller dans ce fichier) ----------------
+  const esc = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  function datesBlock(y = new Date().getFullYear()) {
+    const pad = Math.max.apply(null, THEMES.map(t => t.id.length)) + 2;
+    const lignes = THEMES.map(t => {
+      const src = DATES[t.id] || {};
+      let coeur;
+      if (t._ancre) coeur = `mobile: '${t._ancre}', debut: ${t._offsets[0]}, fin: ${t._offsets[1]}`;
+      else { const [s, e] = t.periode(y); coeur = `debut: '${dm(s)}', fin: '${dm(e)}'`; }
+      const extra = [];
+      if (src.nom) extra.push(`nom: '${esc(src.nom)}'`);
+      if (src.emoji) extra.push(`emoji: '${esc(src.emoji)}'`);
+      if (src.message) extra.push(`message: '${esc(src.message)}'`);
+      if (src.accent) extra.push(`accent: '${esc(src.accent)}'`);
+      if (t.off) extra.push('off: true');
+      return '  ' + (t.id + ':').padEnd(pad) + '{ ' + [coeur, 'prio: ' + t.prio].concat(extra).join(', ') + ' },';
+    });
+    return 'const DATES = {\n' + lignes.join('\n') + '\n};';
+  }
+
   // ---------------- État + API publique ----------------
   let forced = null, enabled = true, currentId = null;
   globalThis.FetesDeco = {
     themes: THEMES.map(t => t.id),
     resolve: (d = new Date()) => resolveTheme(d),
+    datesBlock,
     details: (y = new Date().getFullYear()) => THEMES.map(t => {
       const [s, e] = t.periode(y);
       return { id: t.id, nom: t.nom, emoji: t.emoji, prio: t.prio,
-        mobile: MOBILES.includes(t.id), off: !!t.off, debut: s, fin: e,
+        mobile: !!t._ancre, ancre: t._ancre, offsets: t._offsets,
+        off: !!t.off, debut: s, fin: e,
         modifie: !!(OVERRIDES.dates && OVERRIDES.dates[t.id]) };
     }),
     calendar: (y = new Date().getFullYear()) => {
       const rows = THEMES.map(t => {
         const [s, e] = t.periode(y);
-        return { id: t.id, événement: t.nom, prio: t.prio, du: s.toLocaleDateString('fr-FR'), au: e.toLocaleDateString('fr-FR') };
+        return { id: t.id, événement: t.nom, prio: t.prio, actif: !t.off,
+          du: s.toLocaleDateString('fr-FR'), au: e.toLocaleDateString('fr-FR') };
       });
       if (typeof console.table === 'function') console.table(rows);
       return rows;
@@ -417,7 +504,7 @@
   document.body.appendChild(btn);
   btn.addEventListener('click', () => setEnabled(!enabled));
   function updateBtn(t) {
-    btn.style.display = t ? '' : 'none'; // portail neutre entre les fêtes : pas de bouton
+    btn.style.display = t ? '' : 'none';
     btn.textContent = t ? t.emoji : '✨';
     btn.style.filter = enabled ? 'none' : 'grayscale(1) opacity(.55)';
     btn.setAttribute('aria-pressed', String(enabled));
@@ -447,8 +534,8 @@
   addEventListener('resize', () => fx.resize());
   setInterval(() => refresh(), CONFIG.refreshMinutes * 60000);
 
-  refresh(true); // affichage immédiat avec les dates du code
-  if (qp !== 'embed') { // deco-config.json est OPTIONNEL : absent → dates du code, silencieux
+  refresh(true);
+  if (qp !== 'embed') { // deco-config.json est OPTIONNEL : absent → dates du bloc DATES
     fetch(CONFIG.configFile, { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
       .then(cfg => { if (cfg) { applyOverrides(cfg); refresh(true); } })
