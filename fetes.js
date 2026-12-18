@@ -1,12 +1,14 @@
-/* 🎉 fetes.js v2 — Décorations automatiques + config admin (deco-config.json).
+/* 🎉 fetes.js v3 — Décorations automatiques du portail Outils & Méthodes Logistiques.
+   - Saisons supprimées : hors événement, aucun décor (portail neutre, bouton masqué).
+   - Noël du 1er au 31 décembre inclus ; Nouvel An le 1er janvier.
+   - deco-config.json est OPTIONNEL : créé par la page admin au premier « Publier ».
    Installation : <script src="fetes.js"></script> avant </body> dans index.html.
-   Admin : admin-deco.html (aperçu, simulation de date, édition des dates, publication).
 */
 (() => {
   'use strict';
 
   const CONFIG = {
-    saisons: true, maxParticules: 60, refreshMinutes: 30,
+    maxParticules: 60, refreshMinutes: 30,
     storageKey: 'deco_mode', configFile: 'deco-config.json'
   };
 
@@ -33,17 +35,15 @@
   const F = (m1, d1, m2 = m1, d2 = d1) => y => [new Date(y, m1 - 1, d1), new Date(y, m2 - 1, d2)];
   const E = (a, b) => y => [addDays(easter(y), a), addDays(easter(y), b)];
 
-  // ---------------- Calendrier (dates par défaut) ----------------
+  // ---------------- Calendrier (uniquement fêtes & événements) ----------------
   const THEMES = [
-    { id: 'nouvelan', nom: 'Nouvel An', emoji: '🎆', prio: 95,
-      periode: y => [new Date(y, 11, 31), new Date(y + 1, 0, 1)],
-      message: n => `🎆 Bonne année ${n.getMonth() === 11 ? n.getFullYear() + 1 : n.getFullYear()} !`,
+    { id: 'nouvelan', nom: 'Nouvel An', emoji: '🎆', prio: 95, periode: F(1, 1),
+      message: n => `🎆 Bonne année ${n.getFullYear()} !`,
       accent: '#6366f1', degrade: ['#6366f1', '#f59e0b'], fond: '#eef2ff',
       ruban: 'repeating-linear-gradient(45deg,#fbbf24 0 7px,#ffffff 7px 14px)',
       guirlande: ['#fbbf24', '#f472b6', '#60a5fa', '#34d399'], fil: '#334155',
       fx: { kind: 'fireworks', colors: ['#fbbf24', '#f472b6', '#60a5fa', '#34d399', '#f87171'] } },
-    { id: 'noel', nom: 'Noël', emoji: '🎄', prio: 90,
-      periode: y => [new Date(y, 11, 1), new Date(y + 1, 0, 6)],
+    { id: 'noel', nom: 'Noël', emoji: '🎄', prio: 90, periode: F(12, 1, 12, 31),
       message: '✨ Joyeuses fêtes de fin d’année ✨',
       accent: '#b91c1c', degrade: ['#b91c1c', '#15803d'], fond: '#e9f2fc',
       ruban: 'repeating-linear-gradient(45deg,#dc2626 0 7px,#ffffff 7px 14px)',
@@ -131,23 +131,10 @@
       accent: '#d97706', fond: '#fffbeb',
       ruban: 'repeating-linear-gradient(45deg,#f59e0b 0 7px,#ffffff 7px 14px)',
       fx: { kind: 'confetti', colors: ['#f59e0b', '#d97706', '#60a5fa', '#34d399'], count: 40, speed: 1 } },
-    { id: 'printemps', nom: 'Printemps', emoji: '🌸', prio: 5, saison: true, periode: F(3, 20, 6, 20),
-      message: null, accent: '#ec4899', fond: '#fdf2f8',
-      fx: { kind: 'emoji', chars: ['🌸', '🌷', '🦋', '🌼'], count: 14, speed: .55 } },
-    { id: 'ete', nom: 'Été', emoji: '☀️', prio: 5, saison: true, periode: F(6, 21, 9, 21),
-      message: null, accent: '#f59e0b', fond: '#fefce8',
-      fx: { kind: 'emoji', chars: ['☀️', '🌻', '🐝'], count: 10, speed: .45 } },
-    { id: 'automne', nom: 'Automne', emoji: '🍂', prio: 5, saison: true, periode: F(9, 22, 11, 30),
-      message: null, accent: '#ea580c', fond: '#fff7ed',
-      fx: { kind: 'emoji', chars: ['🍂', '🍁'], count: 20, speed: .85 } },
-    { id: 'hiver', nom: 'Hiver', emoji: '❄️', prio: 5, saison: true,
-      periode: y => [new Date(y, 11, 1), new Date(y + 1, 2, 19)],
-      message: null, accent: '#3b82f6', fond: '#eef4fb',
-      fx: { kind: 'dots', colors: ['#bfdbfe', '#c7d2fe', '#e0f2fe'], count: 45, speed: .8 } },
     // ➕ Événement maison : copier un bloc { id, nom, emoji, prio, periode: F(mois, jour, ...), ... }
   ];
 
-  // ---------------- Overrides (deco-config.json / page admin) ----------------
+  // ---------------- Overrides (deco-config.json / page admin) — optionnel ----------------
   let OVERRIDES = {};
   const MOBILES = ['carnaval', 'paques', 'meres', 'peres', 'peak'];
   function parseDM(s) {
@@ -158,7 +145,6 @@
   }
   function applyOverrides(cfg) {
     OVERRIDES = cfg && typeof cfg === 'object' ? cfg : {};
-    CONFIG.saisons = OVERRIDES.saisons !== false;
     const dates = OVERRIDES.dates || {}, off = OVERRIDES.off || [];
     for (const t of THEMES) {
       if (!t._periode) t._periode = t.periode;
@@ -171,7 +157,7 @@
         t.periode = y => {
           const s = new Date(y, a.mo - 1, a.j);
           let e = new Date(y, b.mo - 1, b.j);
-          if (e < s) e = new Date(y + 1, b.mo - 1, b.j); // à cheval sur deux ans (ex. Noël)
+          if (e < s) e = new Date(y + 1, b.mo - 1, b.j); // à cheval sur deux ans
           return [s, e];
         };
       } else if (d.decalage) {
@@ -187,7 +173,6 @@
     let best = null;
     for (const t of THEMES) {
       if (t.off) continue;
-      if (t.saison && !CONFIG.saisons) continue;
       for (const yy of [y - 1, y, y + 1]) {
         const [s, e] = t.periode(yy);
         const end = new Date(e); end.setHours(23, 59, 59, 999);
@@ -206,7 +191,7 @@
     resolve: (d = new Date()) => resolveTheme(d),
     details: (y = new Date().getFullYear()) => THEMES.map(t => {
       const [s, e] = t.periode(y);
-      return { id: t.id, nom: t.nom, emoji: t.emoji, prio: t.prio, saison: !!t.saison,
+      return { id: t.id, nom: t.nom, emoji: t.emoji, prio: t.prio,
         mobile: MOBILES.includes(t.id), off: !!t.off, debut: s, fin: e,
         modifie: !!(OVERRIDES.dates && OVERRIDES.dates[t.id]) };
     }),
@@ -417,7 +402,7 @@
     if (t.fx) fx.start(t);
   }
 
-  // ---------------- Bouton ON/OFF ----------------
+  // ---------------- Bouton ON/OFF (masqué hors événement) ----------------
   const baseCss = document.createElement('style');
   baseCss.textContent = `
     .deco-toggle { position: fixed; right: 18px; bottom: 18px; z-index: 1001;
@@ -432,6 +417,7 @@
   document.body.appendChild(btn);
   btn.addEventListener('click', () => setEnabled(!enabled));
   function updateBtn(t) {
+    btn.style.display = t ? '' : 'none'; // portail neutre entre les fêtes : pas de bouton
     btn.textContent = t ? t.emoji : '✨';
     btn.style.filter = enabled ? 'none' : 'grayscale(1) opacity(.55)';
     btn.setAttribute('aria-pressed', String(enabled));
@@ -461,11 +447,11 @@
   addEventListener('resize', () => fx.resize());
   setInterval(() => refresh(), CONFIG.refreshMinutes * 60000);
 
-  refresh(true); // affichage immédiat (dates par défaut)
-  if (qp !== 'embed') { // en mode aperçu admin, c'est la page admin qui fournit la config
+  refresh(true); // affichage immédiat avec les dates du code
+  if (qp !== 'embed') { // deco-config.json est OPTIONNEL : absent → dates du code, silencieux
     fetch(CONFIG.configFile, { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
       .then(cfg => { if (cfg) { applyOverrides(cfg); refresh(true); } })
-      .catch(() => {}); // pas de fichier → dates par défaut, silencieux
+      .catch(() => {});
   }
 })();
